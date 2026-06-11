@@ -1,0 +1,27 @@
+{
+  "name": "universal-zkp-framework",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Research-grade universal zkSNARK framework for blockchain, IoT, and VANET simulation",
+  "scripts": {
+    "setup:powersoftau": "snarkjs powersoftau new bn128 12 snarkjs_proofs/pot12_0000.ptau -v",
+    "setup:contribute": "snarkjs powersoftau contribute snarkjs_proofs/pot12_0000.ptau snarkjs_proofs/pot12_0001.ptau --name=\"First contribution\" -v -e=\"random entropy\"",
+    "setup:prepare": "snarkjs powersoftau prepare phase2 snarkjs_proofs/pot12_0001.ptau snarkjs_proofs/pot12_final.ptau -v",
+    "compile:identity": "circom circom_circuits/identity_verification.circom --r1cs --wasm --sym -o snarkjs_proofs/identity",
+    "compile:transaction": "circom circom_circuits/transaction_validation.circom --r1cs --wasm --sym -o snarkjs_proofs/transaction",
+    "compile:trust": "circom circom_circuits/trust_verification.circom --r1cs --wasm --sym -o snarkjs_proofs/trust",
+    "setup:identity": "snarkjs groth16 setup snarkjs_proofs/identity/identity_verification.r1cs snarkjs_proofs/pot12_final.ptau snarkjs_proofs/identity/identity_verification_0000.zkey",
+    "setup:transaction": "snarkjs groth16 setup snarkjs_proofs/transaction/transaction_validation.r1cs snarkjs_proofs/pot12_final.ptau snarkjs_proofs/transaction/transaction_validation_0000.zkey",
+    "setup:trust": "snarkjs groth16 setup snarkjs_proofs/trust/trust_verification.r1cs snarkjs_proofs/pot12_final.ptau snarkjs_proofs/trust/trust_verification_0000.zkey",
+    "zkey:contribute:identity": "snarkjs zkey contribute snarkjs_proofs/identity/identity_verification_0000.zkey snarkjs_proofs/identity/identity_verification_final.zkey --name=\"Identity key\" -v -e=\"entropy\"",
+    "zkey:contribute:transaction": "snarkjs zkey contribute snarkjs_proofs/transaction/transaction_validation_0000.zkey snarkjs_proofs/transaction/transaction_validation_final.zkey --name=\"Transaction key\" -v -e=\"entropy\"",
+    "zkey:contribute:trust": "snarkjs zkey contribute snarkjs_proofs/trust/trust_verification_0000.zkey snarkjs_proofs/trust/trust_verification_final.zkey --name=\"Trust key\" -v -e=\"entropy\"",
+    "vkey:identity": "snarkjs zkey export verificationkey snarkjs_proofs/identity/identity_verification_final.zkey snarkjs_proofs/identity/verification_key.json",
+    "vkey:transaction": "snarkjs zkey export verificationkey snarkjs_proofs/transaction/transaction_validation_final.zkey snarkjs_proofs/transaction/verification_key.json",
+    "vkey:trust": "snarkjs zkey export verificationkey snarkjs_proofs/trust/trust_verification_final.zkey snarkjs_proofs/trust/verification_key.json",
+    "setup:vanet-blockchain": "npm run compile:trust && npm run compile:transaction && npm run setup:trust && npm run setup:transaction && npm run zkey:contribute:trust && npm run zkey:contribute:transaction && npm run vkey:trust && npm run vkey:transaction"
+  },
+  "devDependencies": {
+    "snarkjs": "^0.7.5"
+  }
+}

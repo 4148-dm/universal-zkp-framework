@@ -1,0 +1,31 @@
+# Node
+node_modules/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# ZKP generated files
+*.wtns
+*.zkey
+*.r1cs
+*.sym
+*.wasm
+
+# Generated proofs
+proof.json
+public.json
+
+# Logs
+logs/
+
+# Simulation outputs
+simulation_runs/
+
+# IDE
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
