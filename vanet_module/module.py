@@ -36,18 +36,34 @@ class VANETModule:
             **kwargs,
         )
 
+
     def spawn_vehicles(self, count: int, malicious_ratio: float = 0.0) -> list[VehicleNode]:
         import random
 
-        return [
-            VehicleNode(
-                node_id=f"veh_{index:03d}",
-                vehicle_private_id=random.randint(100, 50_000),
-                engine=self.engine,
-                is_malicious=random.random() < malicious_ratio,
-            )
-            for index in range(count)
-        ]
+        malicious_count = int(count * malicious_ratio)
 
+        malicious_indices = set(
+            random.sample(
+                range(count),
+                malicious_count
+            )
+        )
+
+        print(
+            f"{count} nodes spawned | malicious nodes = {len(malicious_indices)}"
+        )
+        vehicles = []
+
+        for index in range(count):
+            vehicles.append(
+                VehicleNode(
+                    node_id=f"veh_{index:03d}",
+                    vehicle_private_id=random.randint(100, 50_000),
+                    engine=self.engine,
+                    is_malicious=(index in malicious_indices),
+                )
+            )
+
+        return vehicles
 
 __all__ = ["VANETModule", "VehicleNode", "RoadsideVerifier"]

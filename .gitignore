@@ -29,3 +29,22 @@ simulation_runs/
 # OS
 .DS_Store
 Thumbs.db
+# Powers of Tau files (large, regeneratable/downloadable)
+*.ptau
+
+# Circom-generated witness calculator folders (regenerated on compile)
+**/*_js/
+
+# Editor swap files
+*.swp
+*.swo
+
+# One-off debug/test artifacts from development
+debug_input.json
+test_input.json
+identity_witness.json
+snarkjs_proofs/debug/
+snarkjs_proofs/*_test/
+circom_circuits/*_test.circom
+circom_circuits/debug_poseidon.circom
+snarkjs_proofs/*/input.json

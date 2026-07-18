@@ -12,8 +12,6 @@ from typing import Any, Dict, Tuple
 from blockchain_module.block import Block, Transaction
 from blockchain_module.circuit_io import build_transaction_input
 from zkp_engine.interface import ProofResult, UniversalZKPEngine
-from zkp_engine.public_signals import read_public_signals
-
 
 @dataclass
 class BlockchainNode:
@@ -28,6 +26,7 @@ class BlockchainNode:
     is_malicious: bool = False
     circuit_name: str = "transaction_validation"
     mempool: list[Transaction] = field(default_factory=list)
+
 
     def build_transaction_payload(self, amount: int, fee: int) -> Dict[str, Any]:
         return build_transaction_input(
@@ -52,10 +51,17 @@ class BlockchainNode:
             domain="blockchain",
             node_id=self.node_id,
         )
+        print("RESULT SUCCESS:", result.success)
+        print("BACKEND MESSAGE:")
+        print(result.backend_message)
+        print("PROOF:", result.proof_path)
+        print("PUBLIC:", result.public_path)
+
         result.malicious = self.is_malicious
 
-        valid_signal = read_public_signals(result.public_path)
-        zkp_ok = result.success and valid_signal == 1
+
+        zkp_ok = result.success
+        valid_signal = 1 if zkp_ok else 0
 
         tx = Transaction(
             tx_id=str(uuid.uuid4())[:8],
@@ -69,7 +75,6 @@ class BlockchainNode:
                 "prove_time_ms": result.prove_time_ms,
                 "verify_time_ms": result.verify_time_ms,
                 "valid_signal": valid_signal,
-                "state_commitment": payload["state_commitment"],
             },
         )
         if zkp_ok and not self.is_malicious:

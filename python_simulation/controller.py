@@ -14,13 +14,13 @@ from typing import FrozenSet
 
 from blockchain_module.ledger import DistributedLedger
 from iot_module.verifier import IoTVerifierServer
-from python_simulation.core.metrics import MetricsCollector
+from python_simulation.core.metrics_collector import MetricsCollector
 from python_simulation.core.network import EventDrivenNetwork
 from python_simulation.core.entities import Message
 from python_simulation.spawner import NodeSpawner
 from vanet_module.roadside_verifier import RoadsideVerifier
 from zkp_engine.snarkjs_backend import SnarkjsBackend
-
+from python_simulation.core.metrics_collector import generate_confusion_matrix
 
 @dataclass
 class SimulationConfig:
@@ -65,15 +65,13 @@ class SimulationController:
         self.network.send(msg, self.metrics, on_receive=self._log_delivery)
 
     def _record(self, result, malicious: bool) -> None:
-        self.metrics.record_proof_result(
+        self.metrics.record_event(
             domain=result.domain,
             node_id=result.node_id,
-            success=result.success,
-            malicious=malicious,
-            witness_time_ms=result.witness_time_ms,
-            prove_time_ms=result.prove_time_ms,
-            verify_time_ms=result.verify_time_ms,
-            circuit_name=result.circuit_name,
+            proof_result=result,
+            metadata={
+                "malicious": malicious
+            },
         )
 
     def run_iot_round(self, fleet) -> None:
@@ -181,7 +179,12 @@ class SimulationController:
             self.run_vanet_round(fleet)
             self.run_blockchain_round(fleet)
 
-        summary = self.metrics.summary()
+        summary = self.metrics.compute_summary()
+        from python_simulation.core.metrics_collector import generate_confusion_matrix
+
+        generate_confusion_matrix(
+            self.metrics._events
+        )
         summary["run_id"] = self.run_id
         summary["circuit_readiness"] = readiness
         summary["enabled_domains"] = sorted(self.config.enabled_domains)

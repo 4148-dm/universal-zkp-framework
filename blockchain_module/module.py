@@ -29,18 +29,33 @@ class BlockchainModule:
             **kwargs,
         )
 
+
+
     def spawn_nodes(self, count: int, malicious_ratio: float = 0.0) -> list[BlockchainNode]:
         import random
 
-        return [
-            BlockchainNode(
-                node_id=f"bc_{index:03d}",
-                engine=self.engine,
-                balance=random.randint(500, 2000),
-                is_malicious=random.random() < malicious_ratio,
+        malicious_count = int(count * malicious_ratio)
+
+        malicious_indices = set(
+            random.sample(
+                range(count),
+                malicious_count
             )
-            for index in range(count)
-        ]
+        )
+        print(
+            f"{count} nodes spawned | malicious nodes = {len(malicious_indices)}"
+        )
+        nodes = []
 
+        for index in range(count):
+            nodes.append(
+                BlockchainNode(
+                    node_id=f"bc_{index:03d}",
+                    engine=self.engine,
+                    balance=random.randint(500, 2000),
+                    is_malicious=(index in malicious_indices),
+                )
+            )
 
+        return nodes
 __all__ = ["BlockchainModule", "BlockchainNode", "DistributedLedger", "Block", "Transaction"]

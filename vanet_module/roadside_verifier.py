@@ -29,7 +29,7 @@ class RoadsideVerifier:
     """
 
     rsu_id: str
-    communication_radius_m: float = 250.0
+    communication_radius_m: float = 1000.0
     decisions: List[TrustDecision] = field(default_factory=list)
 
     def verify_vehicle(
@@ -57,7 +57,19 @@ class RoadsideVerifier:
              except ValueError:
                 zkp_valid = False
 
-        accepted = zkp_valid and in_range
+        speed_valid = True
+
+        _, _, speed = vehicle.scaled_kinematics()
+
+        if speed > 120:
+            speed_valid = False
+
+
+        accepted = (
+            zkp_valid
+            and in_range
+            and speed_valid
+        )
 
         decision = TrustDecision(
             vehicle_id=vehicle.node_id,

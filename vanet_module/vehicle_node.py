@@ -59,20 +59,84 @@ class VehicleNode:
             int(round(self.position.speed_kmh)),
         )
 
+
     def build_zkp_input(self) -> Dict[str, Any]:
+
         pos_x, pos_y, speed = self.scaled_kinematics()
-        tamper_identity = self.is_malicious and random.random() < 0.5
-        tamper_mobility = self.is_malicious and not tamper_identity
-        return build_trust_input(
-            self.vehicle_private_id,
-            self.nonce,
-            pos_x,
-            pos_y,
-            speed,
-            tamper_identity=tamper_identity,
-            tamper_mobility=tamper_mobility,
+
+
+        from vanet_module.circuit_io import (
+            identity_commitment,
+            mobility_commitment,
         )
 
+
+        id_commit = identity_commitment(
+            self.vehicle_private_id,
+            self.nonce
+        )
+
+        mob_commit = mobility_commitment(
+            pos_x,
+            pos_y,
+            speed
+        )
+
+        print("\n========================")
+        print("NODE:", self.node_id)
+        print("MALICIOUS:", self.is_malicious)
+        print("vehicle_private_id =", self.vehicle_private_id)
+        print("nonce =", self.nonce)
+        print("pos_x =", pos_x)
+        print("pos_y =", pos_y)
+        print("speed =", speed)
+        print("identity_commitment =", id_commit)
+        print("mobility_commitment =", mob_commit)
+        print("========================\n")
+        # ------------------------------
+        # MALICIOUS ATTACK
+        # ------------------------------
+
+        if self.is_malicious:
+
+            attack_type = random.choice([
+                "identity_attack",
+                "mobility_attack"
+            ])
+
+
+            if attack_type == "identity_attack":
+
+                id_commit += random.randint(
+                    1000,
+                    5000
+                )
+
+
+            elif attack_type == "mobility_attack":
+
+                mob_commit += random.randint(
+                    1000,
+                    5000
+                )
+
+        return {
+
+            "vehicle_private_id": self.vehicle_private_id,
+
+            "nonce": self.nonce,
+
+            "pos_x": pos_x,
+
+            "pos_y": pos_y,
+
+            "speed": speed,
+
+
+            "identity_commitment": id_commit,
+
+            "mobility_commitment": mob_commit,
+        }
     def create_proof(self, run_id: str) -> Tuple[Dict[str, Any], ProofResult]:
         self.move()
         self.nonce = random.randint(1, 999_999)

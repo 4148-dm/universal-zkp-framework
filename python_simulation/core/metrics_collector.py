@@ -1,9 +1,3 @@
-"""
-Passive analytics layer for multi-domain ZKP simulation (IoT, VANET, Blockchain).
-
-Collects ProofResult and simulation telemetry passed in by the controller.
-Does not execute ZKP, blockchain, or network simulation logic.
-"""
 
 from __future__ import annotations
 
@@ -13,6 +7,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from zkp_engine.interface import ProofResult
+from collections import defaultdict
 
 # Research domains supported by the universal framework.
 DOMAINS = ("iot", "vanet", "blockchain")
@@ -30,27 +25,53 @@ def _safe_copy_metadata(metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return copy.deepcopy(metadata)
 
 
+def compute_detection_metrics(tp: int, fp: int, tn: int, fn: int) -> Dict[str, float]:
+    """
+    Convention: MALICIOUS = positive class.
+      TP = malicious node correctly rejected (detected)
+      FN = malicious node incorrectly accepted (missed detection)
+      TN = honest node correctly accepted
+      FP = honest node incorrectly rejected (false alarm)
+
+    FAR = rate malicious nodes slip through as accepted = FN / (FN + TP)
+    FRR = rate honest nodes get wrongly rejected        = FP / (FP + TN)
+    """
+    total = tp + fp + tn + fn
+    accuracy = (tp + tn) / total if total else 0.0
+    far = fn / (fn + tp) if (fn + tp) else 0.0
+    frr = fp / (fp + tn) if (fp + tn) else 0.0
+    precision = tp / (tp + fp) if (tp + fp) else 0.0
+    recall = tp / (tp + fn) if (tp + fn) else 0.0
+    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+
+    return {
+        "tp": tp,
+        "fp": fp,
+        "tn": tn,
+        "fn": fn,
+        "accuracy": accuracy,
+        "far": far,
+        "frr": frr,
+        "precision": precision,
+        "recall": recall,
+        "f1_score": f1,
+    }
+
+
 class MetricsCollector:
-    """
-    In-memory metrics aggregator for thesis experiments.
-
-    Plug into python_simulation/controller.py by calling record_event,
-    record_latency, and record_message after each simulation step, then
-    compute_summary() / export_json() at the end of a run.
-    """
-
     def __init__(self) -> None:
         self._session_start_mono: float = time.monotonic()
-
         # Per-event verification records (defensive copies of inputs).
         self._events: List[Dict[str, Any]] = []
-
         # Latency samples per domain (ms), e.g. network or end-to-end delays.
         self._latencies: Dict[str, List[float]] = {d: [] for d in DOMAINS}
-
         # Message counters per domain and globally.
         self._messages_by_domain: Dict[str, int] = {d: 0 for d in DOMAINS}
         self._messages_total: int = 0
+
+    @property
+    def events(self):
+        return self._events
 
     def record_event(
         self,
@@ -59,16 +80,9 @@ class MetricsCollector:
         proof_result: ProofResult,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> None:
-        """
-        Record one ZKP verification outcome from a simulated node.
 
-        domain: iot | vanet | blockchain
-        proof_result: Groth16 pipeline outcome from zkp_engine (read-only).
-        metadata: optional simulation context (malicious flag, tx_id, etc.).
-        """
         domain_key = (domain or proof_result.domain or "unknown").lower()
         meta = _safe_copy_metadata(metadata)
-
         malicious = bool(
             proof_result.malicious or meta.get("malicious", False)
         )
@@ -112,12 +126,10 @@ class MetricsCollector:
     def compute_summary(self) -> Dict[str, Any]:
         """
         Aggregate all collected metrics for JSON export and thesis tables.
-
         Returns global stats plus per-domain breakdown (IoT, VANET, Blockchain).
         """
         events = copy.deepcopy(self._events)
         total_verifications = len(events)
-
         global_successes = sum(1 for e in events if e["success"])
         global_success_rate = (
             global_successes / total_verifications if total_verifications else 0.0
@@ -129,20 +141,20 @@ class MetricsCollector:
         malicious_rejected = sum(
             1 for e in events if e["malicious"] and not e["success"]
         )
-
         honest_total = sum(1 for e in events if not e["malicious"])
         honest_rejected = sum(
             1 for e in events if not e["malicious"] and not e["success"]
         )
         malicious_total = sum(1 for e in events if e["malicious"])
 
-        # FAR: share of malicious attempts incorrectly accepted.
-        false_acceptance_rate = (
-            malicious_accepted / malicious_total if malicious_total else 0.0
-        )
-        # FRR: share of honest attempts incorrectly rejected.
-        false_rejection_rate = (
-            honest_rejected / honest_total if honest_total else 0.0
+        # Global confusion-matrix counts (malicious = positive class).
+        global_tp = malicious_rejected            # malicious, correctly rejected
+        global_fn = malicious_accepted             # malicious, incorrectly accepted
+        global_fp = honest_rejected                 # honest, incorrectly rejected
+        global_tn = honest_total - honest_rejected  # honest, correctly accepted
+
+        global_detection = compute_detection_metrics(
+            global_tp, global_fp, global_tn, global_fn
         )
 
         witness_times = [e["witness_time_ms"] for e in events]
@@ -160,7 +172,6 @@ class MetricsCollector:
         throughput_proofs_per_sec = (
             total_verifications / crypto_seconds if crypto_seconds > 0.0 else 0.0
         )
-
         wall_seconds = max(time.monotonic() - self._session_start_mono, 1e-9)
         throughput_wall_proofs_per_sec = (
             total_verifications / wall_seconds if total_verifications else 0.0
@@ -168,17 +179,24 @@ class MetricsCollector:
 
         by_domain: Dict[str, Dict[str, Any]] = {}
         seen_domains = sorted({e["domain"] for e in events} | set(DOMAINS))
-
         for domain_key in seen_domains:
             domain_events = [e for e in events if e["domain"] == domain_key]
             count = len(domain_events)
             successes = sum(1 for e in domain_events if e["success"])
+
             dom_malicious = [e for e in domain_events if e["malicious"]]
             dom_honest = [e for e in domain_events if not e["malicious"]]
-
             dom_mal_accepted = sum(1 for e in dom_malicious if e["success"])
             dom_mal_rejected = sum(1 for e in dom_malicious if not e["success"])
             dom_honest_rejected = sum(1 for e in dom_honest if not e["success"])
+            dom_honest_accepted = len(dom_honest) - dom_honest_rejected
+
+            dom_detection = compute_detection_metrics(
+                tp=dom_mal_rejected,
+                fp=dom_honest_rejected,
+                tn=dom_honest_accepted,
+                fn=dom_mal_accepted,
+            )
 
             dom_witness = [e["witness_time_ms"] for e in domain_events]
             dom_prove = [e["prove_time_ms"] for e in domain_events]
@@ -191,12 +209,20 @@ class MetricsCollector:
                 "success_rate": successes / count if count else 0.0,
                 "malicious_accepted": dom_mal_accepted,
                 "malicious_rejected": dom_mal_rejected,
-                "false_acceptance_rate": (
-                    dom_mal_accepted / len(dom_malicious) if dom_malicious else 0.0
-                ),
-                "false_rejection_rate": (
-                    dom_honest_rejected / len(dom_honest) if dom_honest else 0.0
-                ),
+                # kept for backward compatibility with existing report code
+                "false_acceptance_rate": dom_detection["far"],
+                "false_rejection_rate": dom_detection["frr"],
+                # new metrics
+                "accuracy": dom_detection["accuracy"],
+                "precision": dom_detection["precision"],
+                "recall": dom_detection["recall"],
+                "f1_score": dom_detection["f1_score"],
+                "confusion_matrix": {
+                    "tp": dom_detection["tp"],
+                    "fp": dom_detection["fp"],
+                    "tn": dom_detection["tn"],
+                    "fn": dom_detection["fn"],
+                },
                 "avg_witness_time_ms": _mean(dom_witness),
                 "avg_prove_time_ms": _mean(dom_prove),
                 "avg_verify_time_ms": _mean(dom_verify),
@@ -220,8 +246,20 @@ class MetricsCollector:
             },
             "malicious_accepted": malicious_accepted,
             "malicious_rejected": malicious_rejected,
-            "false_acceptance_rate": false_acceptance_rate,
-            "false_rejection_rate": false_rejection_rate,
+            # kept for backward compatibility with existing report code
+            "false_acceptance_rate": global_detection["far"],
+            "false_rejection_rate": global_detection["frr"],
+            # new global metrics
+            "accuracy": global_detection["accuracy"],
+            "precision": global_detection["precision"],
+            "recall": global_detection["recall"],
+            "f1_score": global_detection["f1_score"],
+            "confusion_matrix": {
+                "tp": global_detection["tp"],
+                "fp": global_detection["fp"],
+                "tn": global_detection["tn"],
+                "fn": global_detection["fn"],
+            },
             "avg_witness_time_ms": avg_witness_time_ms,
             "avg_prove_time_ms": avg_prove_time_ms,
             "avg_verify_time_ms": avg_verify_time_ms,
@@ -246,3 +284,94 @@ class MetricsCollector:
         path = file_path
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, indent=2)
+
+    def export_csv(self, file_path: str) -> None:
+        import csv
+
+        if not self._events:
+            return
+        fieldnames = [
+            "domain",
+            "node_id",
+            "success",
+            "malicious",
+            "witness_time_ms",
+            "prove_time_ms",
+            "verify_time_ms",
+            "total_time_ms",
+            "circuit_name",
+        ]
+        with open(file_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=fieldnames
+            )
+            writer.writeheader()
+            for event in self._events:
+                writer.writerow(
+                    {
+                        key: event.get(key)
+                        for key in fieldnames
+                    }
+                )
+
+
+def generate_confusion_matrix(events) -> Dict[str, Dict[str, Any]]:
+    """
+    Prints a per-domain confusion matrix plus accuracy/FAR/FRR/precision/recall/F1,
+    and returns the same data as a dict for JSON export / thesis tables.
+    """
+    domains = defaultdict(list)
+    for event in events:
+        domains[event["domain"]].append(
+            {
+                "actual": event["malicious"],
+                "predicted": not event["success"],
+            }
+        )
+
+    results: Dict[str, Dict[str, Any]] = {}
+
+    for domain, data in domains.items():
+        TP = 0
+        TN = 0
+        FP = 0
+        FN = 0
+        for item in data:
+            actual = item["actual"]
+            detected = item["predicted"]
+            if actual and detected:
+                TP += 1
+            elif actual and not detected:
+                FN += 1
+            elif not actual and detected:
+                FP += 1
+            elif not actual and not detected:
+                TN += 1
+
+        metrics = compute_detection_metrics(TP, FP, TN, FN)
+        results[domain] = metrics
+
+        print("\n==============================")
+        print(domain.upper())
+        print("==============================")
+        print(
+            """
+                DETECTED     ACCEPTED
+MALICIOUS       {}            {}
+HONEST          {}            {}
+            """.format(TP, FN, FP, TN)
+        )
+        print(
+            "Accuracy: {:.4f}  |  FAR: {:.4f}  |  FRR: {:.4f}\n"
+            "Precision: {:.4f}  |  Recall: {:.4f}  |  F1: {:.4f}".format(
+                metrics["accuracy"],
+                metrics["far"],
+                metrics["frr"],
+                metrics["precision"],
+                metrics["recall"],
+                metrics["f1_score"],
+            )
+        )
+
+    return results

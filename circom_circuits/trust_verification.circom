@@ -1,7 +1,7 @@
 
 pragma circom 2.0.0;
 
-include "circomlib/poseidon.circom";
+include "../node_modules/circomlib/circuits/poseidon.circom";
 
 template TrustVerification() {
 

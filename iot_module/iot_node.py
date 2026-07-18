@@ -48,10 +48,32 @@ class IoTNode:
     def build_zkp_input(self) -> Dict[str, Any]:
         commitment = self.device_secret * self.device_secret + self.nonce
 
+        if self.is_malicious:
+
+            attack_type=random.choice([
+                "identity_spoof",
+                "commitment_tamper"
+            ])
+
+
+            if attack_type=="identity_spoof":
+                private_id=random.randint(10000,99999)
+
+            else:
+                commitment += random.randint(1000,9999)
+
+
         print("=== IoT DEBUG ===")
         print("private_id:", self.device_secret)
         print("nonce:", self.nonce)
         print("expected commitment:", commitment)
+        print("=== IOT DEBUG ===")
+        print("device_secret =", self.device_secret)
+        print("device_secret² =", self.device_secret * self.device_secret)
+        print("nonce =", self.nonce)
+        print("computed =", self.device_secret * self.device_secret + self.nonce)
+        print("commitment =", commitment)
+        print("malicious =", self.is_malicious)
 
 
         return {
@@ -59,6 +81,7 @@ class IoTNode:
         "nonce": self.nonce,
         "identity_commitment": commitment,
         } 
+
 
     def create_proof(self, run_id: str):
         reading = self.generate_sensor_data()

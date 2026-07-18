@@ -19,9 +19,29 @@ from zkp_engine.circuit_paths import CircuitPaths, resolve_circuit
 class ZKPWrapperError(RuntimeError):
     pass
 
-
 def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=cwd, check=False, capture_output=True, text=True)
+    result = subprocess.run(
+        cmd,
+        cwd=cwd,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+    print("\n==============================")
+    print("COMMAND:")
+    print(" ".join(cmd))
+    print("==============================")
+
+    if result.stdout:
+        print("STDOUT:")
+        print(result.stdout)
+
+    if result.stderr:
+        print("STDERR:")
+        print(result.stderr)
+
+    return result
 
 
 def compile_circuit(
@@ -65,11 +85,15 @@ def compile_circuit(
         )
     return resolved
 
+
+FIELD_ELEMENT_KEYS = {"identity_commitment", "mobility_commitment"}
+
 def sanitize_input(payload: dict) -> dict:
     clean = {}
-
     for k, v in payload.items():
-        if isinstance(v, bool):
+        if k in FIELD_ELEMENT_KEYS:
+            clean[k] = str(v)
+        elif isinstance(v, bool):
             clean[k] = int(v)
         elif isinstance(v, float):
             clean[k] = int(round(v))
@@ -77,9 +101,7 @@ def sanitize_input(payload: dict) -> dict:
             raise Exception(f"Null value in ZKP input: {k}")
         else:
             clean[k] = int(v)
-
     return clean
-
 
 def generate_witness(
     paths: CircuitPaths,
@@ -88,17 +110,23 @@ def generate_witness(
 ) -> tuple[Path, float]:
     """Generate witness.wtns from circuit input JSON."""
     output_dir.mkdir(parents=True, exist_ok=True)
-
     input_payload = sanitize_input(input_payload)
     print("ZKP INPUT DEBUG:", input_payload)
+    print("========== ZKP INPUT ==========")
+    print(json.dumps(input_payload, indent=2))
+    print("===============================")
     input_path = output_dir / "input.json"
     witness_path = output_dir / "witness.wtns"
-
     input_path.write_text(
         json.dumps(input_payload, indent=2),
         encoding="utf-8"
     )
+    print("Written input.json:")
+    print(input_path.read_text())
     start = time.perf_counter()
+    print("WASM USED:", paths.wasm_path)
+    print("ZKEY USED:", paths.zkey_path)
+    print("R1CS DIR:", paths.base_dir)
     cmd = [
         "node",
         str(paths.witness_generator),
@@ -111,7 +139,6 @@ def generate_witness(
     if result.returncode != 0 or not witness_path.exists():
         raise ZKPWrapperError(result.stderr or "witness generation failed")
     return witness_path, elapsed_ms
-
 
 def generate_proof(
     paths: CircuitPaths,
@@ -137,7 +164,7 @@ def generate_proof(
     result = _run(cmd, paths.base_dir)
     elapsed_ms = (time.perf_counter() - start) * 1000
     if result.returncode != 0 or not proof_path.exists():
-        raise ZKPWrapperError(result.stderr or "proof generation failed")
+        raise ZKPWrapperError(result.stderr)
     return proof_path, public_path, elapsed_ms
 
 

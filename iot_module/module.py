@@ -37,16 +37,31 @@ class IoTModule:
         import random
 
         nodes = []
+
+    # Fixed number of malicious nodes
+        malicious_count = int(count * malicious_ratio)
+
+    # Select exactly malicious_count nodes
+        malicious_indices = set(
+            random.sample(
+                range(count),
+                malicious_count
+            )
+        )
+        print(
+            f"{count} nodes spawned | malicious nodes = {len(malicious_indices)}"
+        )
+
         for index in range(count):
             nodes.append(
                 IoTNode(
                     node_id=f"iot_{index:03d}",
                     device_secret=random.randint(10, 999),
                     engine=self.engine,
-                    is_malicious=random.random() < malicious_ratio,
+                    is_malicious=(index in malicious_indices),
                 )
             )
-        return nodes
 
+        return nodes
 
 __all__ = ["IoTModule", "IoTNode", "IoTVerifierServer"]
