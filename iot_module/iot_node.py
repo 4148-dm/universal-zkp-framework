@@ -1,7 +1,7 @@
+
 """
 Simulated IoT sensor node with ZKP-backed authentication before transmission.
 """
-
 from __future__ import annotations
 
 import random
@@ -26,7 +26,6 @@ class IoTNode:
     Research IoT device: generates sensor data and proves device identity via ZKP
     without revealing the private device secret on the wire.
     """
-
     node_id: str
     device_secret: int
     engine: UniversalZKPEngine
@@ -44,34 +43,6 @@ class IoTNode:
         )
         self.readings.append(reading)
         return reading
-
-
-    def build_zkp_input(self) -> Dict[str, Any]:
-        private_id = self.device_secret
-        commitment = self.device_secret * self.device_secret + self.nonce
-
-        if self.is_malicious:
-            attack_type = random.choice([
-                "identity_spoof",
-                "commitment_tamper"
-            ])
-            if attack_type == "identity_spoof":
-                private_id = random.randint(10000, 99999)
-                commitment = private_id * private_id + self.nonce
-            else:
-                commitment += random.randint(1000, 9999)
-
-        print("=== IOT DEBUG ===")
-        print("private_id =", private_id)
-        print("nonce =", self.nonce)
-        print("commitment =", commitment)
-        print("malicious =", self.is_malicious)
-
-        return {
-            "private_id": private_id,
-            "nonce": self.nonce,
-            "identity_commitment": commitment,
-        }
 
     def build_zkp_input(self) -> Dict[str, Any]:
         private_id = self.device_secret
@@ -104,12 +75,9 @@ class IoTNode:
 
     def create_proof(self, run_id: str):
         reading = self.generate_sensor_data()
-
         payload = self.build_zkp_input()
-
         print("INPUT PAYLOAD:", payload)
         print("ZKP INPUT DEBUG:", payload)
-
         result = self.engine.generate_and_verify(
              self.circuit_name,
              payload,
@@ -117,7 +85,5 @@ class IoTNode:
              domain="iot",
              node_id=self.node_id,
         )
-
         result.malicious = self.is_malicious
-
         return payload, reading, result
