@@ -4,12 +4,28 @@ Simulated IoT sensor node with ZKP-backed authentication before transmission.
 """
 from __future__ import annotations
 
+import json
 import random
+import subprocess
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
 
 from zkp_engine.interface import ProofResult, UniversalZKPEngine
+
+
+def poseidon_hash(inputs: list[int]) -> int:
+    result = subprocess.run(
+        [
+            "node",
+            "zkp_engine/poseidon_helper.js",
+            json.dumps(inputs),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return int(result.stdout.strip())
 
 
 @dataclass
@@ -46,7 +62,7 @@ class IoTNode:
 
     def build_zkp_input(self) -> Dict[str, Any]:
         private_id = self.device_secret
-        commitment = self.device_secret * self.device_secret + self.nonce
+        commitment = poseidon_hash([self.device_secret, self.nonce])
 
         if self.is_malicious:
             attack_type = random.choice([
@@ -56,7 +72,7 @@ class IoTNode:
             if attack_type == "identity_spoof":
                 # Attacker doesn't know the real device_secret, submits a fake
                 # private_id -- but commitment stays the ORIGINAL registered value,
-                # so the circuit's private_id^2 + nonce recomputation won't match it.
+                # so the circuit's Poseidon(private_id, nonce) recomputation won't match it.
                 private_id = random.randint(10000, 99999)
             else:
                 commitment += random.randint(1000, 9999)
@@ -70,7 +86,7 @@ class IoTNode:
         return {
             "private_id": private_id,
             "nonce": self.nonce,
-            "identity_commitment": commitment,
+            "identity_commitment": str(commitment),
         }
 
     def create_proof(self, run_id: str):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import statistics
 import time
 from typing import Any, Dict, List, Optional
 
@@ -17,6 +18,13 @@ def _mean(values: List[float]) -> float:
     if not values:
         return 0.0
     return sum(values) / len(values)
+
+
+def _stdev(values: List[float]) -> float:
+    """Sample standard deviation. Returns 0.0 if fewer than 2 samples (stdev undefined)."""
+    if len(values) < 2:
+        return 0.0
+    return statistics.stdev(values)
 
 
 def _safe_copy_metadata(metadata: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -127,6 +135,7 @@ class MetricsCollector:
         """
         Aggregate all collected metrics for JSON export and thesis tables.
         Returns global stats plus per-domain breakdown (IoT, VANET, Blockchain).
+        Timing metrics include both mean and sample standard deviation across events.
         """
         events = copy.deepcopy(self._events)
         total_verifications = len(events)
@@ -166,6 +175,11 @@ class MetricsCollector:
         avg_prove_time_ms = _mean(prove_times)
         avg_verify_time_ms = _mean(verify_times)
         avg_total_time_ms = _mean(total_times)
+
+        stdev_witness_time_ms = _stdev(witness_times)
+        stdev_prove_time_ms = _stdev(prove_times)
+        stdev_verify_time_ms = _stdev(verify_times)
+        stdev_total_time_ms = _stdev(total_times)
 
         # Throughput estimate: verifications per second from summed crypto time.
         crypto_seconds = sum(total_times) / 1000.0
@@ -212,7 +226,7 @@ class MetricsCollector:
                 # kept for backward compatibility with existing report code
                 "false_acceptance_rate": dom_detection["far"],
                 "false_rejection_rate": dom_detection["frr"],
-                # new metrics
+                # detection metrics
                 "accuracy": dom_detection["accuracy"],
                 "precision": dom_detection["precision"],
                 "recall": dom_detection["recall"],
@@ -223,10 +237,15 @@ class MetricsCollector:
                     "tn": dom_detection["tn"],
                     "fn": dom_detection["fn"],
                 },
+                # timing: mean + sample standard deviation
                 "avg_witness_time_ms": _mean(dom_witness),
+                "stdev_witness_time_ms": _stdev(dom_witness),
                 "avg_prove_time_ms": _mean(dom_prove),
+                "stdev_prove_time_ms": _stdev(dom_prove),
                 "avg_verify_time_ms": _mean(dom_verify),
+                "stdev_verify_time_ms": _stdev(dom_verify),
                 "avg_total_time_ms": _mean(dom_total),
+                "stdev_total_time_ms": _stdev(dom_total),
                 "communication_overhead_messages": self._messages_by_domain.get(
                     domain_key, 0
                 ),
@@ -249,7 +268,7 @@ class MetricsCollector:
             # kept for backward compatibility with existing report code
             "false_acceptance_rate": global_detection["far"],
             "false_rejection_rate": global_detection["frr"],
-            # new global metrics
+            # detection metrics
             "accuracy": global_detection["accuracy"],
             "precision": global_detection["precision"],
             "recall": global_detection["recall"],
@@ -260,10 +279,15 @@ class MetricsCollector:
                 "tn": global_detection["tn"],
                 "fn": global_detection["fn"],
             },
+            # timing: mean + sample standard deviation across ALL events (all domains combined)
             "avg_witness_time_ms": avg_witness_time_ms,
+            "stdev_witness_time_ms": stdev_witness_time_ms,
             "avg_prove_time_ms": avg_prove_time_ms,
+            "stdev_prove_time_ms": stdev_prove_time_ms,
             "avg_verify_time_ms": avg_verify_time_ms,
+            "stdev_verify_time_ms": stdev_verify_time_ms,
             "avg_total_time_ms": avg_total_time_ms,
+            "stdev_total_time_ms": stdev_total_time_ms,
             "communication_overhead_messages": self._messages_total,
             "communication_overhead_by_domain": copy.deepcopy(
                 self._messages_by_domain
@@ -287,7 +311,6 @@ class MetricsCollector:
 
     def export_csv(self, file_path: str) -> None:
         import csv
-
         if not self._events:
             return
         fieldnames = [
@@ -303,8 +326,8 @@ class MetricsCollector:
         ]
         with open(file_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(
-                f,
-                fieldnames=fieldnames
+               f,
+               fieldnames=fieldnames
             )
             writer.writeheader()
             for event in self._events:
@@ -316,22 +339,18 @@ class MetricsCollector:
                 )
 
 
-def generate_confusion_matrix(events) -> Dict[str, Dict[str, Any]]:
-    """
-    Prints a per-domain confusion matrix plus accuracy/FAR/FRR/precision/recall/F1,
-    and returns the same data as a dict for JSON export / thesis tables.
-    """
+def generate_confusion_matrix(events):
     domains = defaultdict(list)
     for event in events:
         domains[event["domain"]].append(
             {
-                "actual": event["malicious"],
-                "predicted": not event["success"],
+                "actual":
+                    event["malicious"],
+                "predicted":
+                    not event["success"]
             }
         )
-
-    results: Dict[str, Dict[str, Any]] = {}
-
+    results = {}
     for domain, data in domains.items():
         TP = 0
         TN = 0
@@ -356,22 +375,21 @@ def generate_confusion_matrix(events) -> Dict[str, Dict[str, Any]]:
         print(domain.upper())
         print("==============================")
         print(
-            """
+        """
                 DETECTED     ACCEPTED
 MALICIOUS       {}            {}
 HONEST          {}            {}
-            """.format(TP, FN, FP, TN)
-        )
+        """.format(
+            TP,
+            FN,
+            FP,
+            TN
+        ))
         print(
             "Accuracy: {:.4f}  |  FAR: {:.4f}  |  FRR: {:.4f}\n"
             "Precision: {:.4f}  |  Recall: {:.4f}  |  F1: {:.4f}".format(
-                metrics["accuracy"],
-                metrics["far"],
-                metrics["frr"],
-                metrics["precision"],
-                metrics["recall"],
-                metrics["f1_score"],
+                metrics["accuracy"], metrics["far"], metrics["frr"],
+                metrics["precision"], metrics["recall"], metrics["f1_score"],
             )
         )
-
     return results

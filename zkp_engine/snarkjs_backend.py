@@ -11,7 +11,6 @@ from zkp_engine import zkp_wrapper
 class SnarkjsBackend(UniversalZKPEngine):
     """
     Groth16 backend delegating to zkp_wrapper (witness → prove → verify).
-
     Uses per-run output directories so existing root-level proof artifacts are
     preserved.
     """
@@ -51,7 +50,7 @@ class SnarkjsBackend(UniversalZKPEngine):
 
         try:
             print("INPUT PAYLOAD:", input_payload)
-            witness_path, witness_ms = zkp_wrapper.generate_witness(
+            witness_path, witness_ms, witness_resource_profile = zkp_wrapper.generate_witness(
                 paths, input_payload, output_dir
             )
             proof_path, public_path, prove_ms = zkp_wrapper.generate_proof(
@@ -85,4 +84,5 @@ class SnarkjsBackend(UniversalZKPEngine):
             domain=domain,
             node_id=node_id,
             circuit_name=circuit_name,
+            extra={"witness_resource_profile": witness_resource_profile},
         )

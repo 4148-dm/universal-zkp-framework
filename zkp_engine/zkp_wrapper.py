@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from zkp_engine.circuit_paths import CircuitPaths, resolve_circuit
-
+from zkp_engine.resource_profiler import run_with_profiling
 
 class ZKPWrapperError(RuntimeError):
     pass
@@ -86,7 +86,7 @@ def compile_circuit(
     return resolved
 
 
-FIELD_ELEMENT_KEYS = {"identity_commitment", "mobility_commitment"}
+FIELD_ELEMENT_KEYS = {"identity_commitment", "mobility_commitment", "state_commitment"}
 
 def sanitize_input(payload: dict) -> dict:
     clean = {}
@@ -128,17 +128,30 @@ def generate_witness(
     print("ZKEY USED:", paths.zkey_path)
     print("R1CS DIR:", paths.base_dir)
     cmd = [
-        "node",
-        str(paths.witness_generator),
-        str(paths.wasm_path),
-        str(input_path),
-        str(witness_path),
-    ]
-    result = _run(cmd, paths.base_dir)
+            "node",
+            str(paths.witness_generator),
+            str(paths.wasm_path),
+            str(input_path),
+            str(witness_path),
+        ]
+    result, resource_profile = run_with_profiling(cmd, paths.base_dir)
+    print("\n==============================")
+    print("COMMAND:")
+    print(" ".join(cmd))
+    print("==============================")
+    if result.stdout:
+        print("STDOUT:")
+        print(result.stdout)
+    if result.stderr:
+        print("STDERR:")
+        print(result.stderr)
+    print("RESOURCE PROFILE (witness generation):")
+    print(json.dumps(resource_profile, indent=2))
     elapsed_ms = (time.perf_counter() - start) * 1000
     if result.returncode != 0 or not witness_path.exists():
         raise ZKPWrapperError(result.stderr or "witness generation failed")
-    return witness_path, elapsed_ms
+    return witness_path, elapsed_ms, resource_profile
+
 
 def generate_proof(
     paths: CircuitPaths,

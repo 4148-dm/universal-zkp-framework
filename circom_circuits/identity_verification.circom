@@ -1,22 +1,18 @@
-pragma circom 2.0.0;
 
-// Identity verification circuit
+
+pragma circom 2.0.0;
+include "../node_modules/circomlib/circuits/poseidon.circom";
+
 template IdentityVerification() {
     signal input private_id;
     signal input nonce;
     signal input identity_commitment;
 
-    signal id_squared;
-    signal computed;
+    component id_hash = Poseidon(2);
+    id_hash.inputs[0] <== private_id;
+    id_hash.inputs[1] <== nonce;
 
-    // private_id * private_id
-    id_squared <== private_id * private_id;
-
-    // id_squared + nonce
-    computed <== id_squared + nonce;
-
-    // enforce commitment match
-    identity_commitment === computed;
+    identity_commitment === id_hash.out;
 }
 
 component main {public [identity_commitment]} = IdentityVerification();

@@ -1,0 +1,4 @@
+log_file,domain,node_count,malicious_ratio,rounds,total_verifications,success_rate,accuracy,precision,recall,f1_score,false_acceptance_rate,false_rejection_rate,avg_witness_time_ms,avg_prove_time_ms,avg_verify_time_ms,avg_total_time_ms,session_wall_time_sec,run_id
+test.log,iot,3,0.1,1,3,1.0,1.0,0.0,0.0,0.0,0.0,0.0,398.65762200012495,9701.416904668198,9518.486155000573,19618.560681668896,322.1168676089983,d432ce0259
+test.log,vanet,3,0.1,1,3,1.0,1.0,0.0,0.0,0.0,0.0,0.0,540.5851829988629,10233.116203333338,10005.867016666647,20779.568402998848,322.1168676089983,d432ce0259
+test.log,blockchain,3,0.1,1,3,1.0,1.0,0.0,0.0,0.0,0.0,0.0,401.68764266612317,6835.0129156654775,4889.351269334536,12126.051827666137,322.1168676089983,d432ce0259
